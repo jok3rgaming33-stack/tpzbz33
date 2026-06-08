@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>TEST Google Sheet</title>
+</head>
+<body style="padding:50px; font-family:Arial; background:#111; color:white;">
+
+    <h1>Test Connexion Google Sheet</h1>
+    <button onclick="testFetch()" style="padding:15px 30px; font-size:18px; background:#25D366; color:white; border:none; border-radius:10px; cursor:pointer;">
+        LANCER LE TEST
+    </button>
+
+    <div id="result" style="margin-top:30px; font-size:16px;"></div>
+
+    <script>
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwbZ-w78RRBc-zzKpCGMV29OgoKk3xMRHEx2U-SSAiVdtsNpgq8vJefAJfP1WKLX1ilTA/exec";
+
+        async function testFetch() {
+            const resultDiv = document.getElementById("result");
+            resultDiv.innerHTML = "⏳ Envoi en cours...";
+
+            const payload = {
+                phone: "TEST",
+                address: "Adresse de test",
+                deliveryDate: "Aujourd'hui",
+                timeSlot: "14h30 - 15h00",
+                products: "Test Product",
+                total: "24.90"
+            };
+
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: "POST",
+                    body: JSON.stringify(payload),
+                    headers: { "Content-Type": "application/json" }
+                });
+
+                const text = await response.text();
+                resultDiv.innerHTML = `<span style="color:green;">✅ Réponse reçue : ${text}</span>`;
+            } catch (error) {
+                resultDiv.innerHTML = `<span style="color:red;">❌ Erreur : ${error.message}</span>`;
+            }
+        }
+    </script>
+</body>
+</html>

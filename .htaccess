@@ -1,0 +1,19 @@
+RewriteEngine On
+
+# 1. REDIRECTION DE L'ANCIEN DOMAINE VERS LE NOUVEAU (.com)
+# Si on arrive depuis n'importe quelle adresse finissant par .oo.gd
+RewriteCond %{HTTP_HOST} \.oo\.gd$ [NC]
+RewriteRule ^(.*)$ https://lacastilla33.com/$1 [L,R=301]
+
+# 2. FORCE LE HTTPS SUR LE NOUVEAU DOMAINE
+# Si la connexion n'est pas sécurisée
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^(.*)$ https://lacastilla33.com/$1 [L,R=301]
+
+# 3. PROTECTION DES IMAGES (Anti-Hotlinking)
+# On autorise les referer vides (pour ton app Flutter) et ton nouveau domaine
+RewriteCond %{HTTP_REFERER} !^$
+RewriteCond %{HTTP_REFERER} !^https?://(www\.)?lacastilla33\.com [NC]
+# On bloque l'accès aux images pour tous les autres
+RewriteRule \.(jpg|jpeg|png|gif|bmp)$ - [F,NC]

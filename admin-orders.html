@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Toutes les Commandes • LaCastilla33</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        body { background: linear-gradient(-45deg, #4a1f2f, #2a0f1f, #1a0f1f, #3a1525); animation: gradientBG 15s ease infinite; }
+        @keyframes gradientBG { 0% {background-position:0% 50%} 50% {background-position:100% 50%} 100% {background-position:0% 50%} }
+        .card { background: rgba(45, 25, 35, 0.95); border: 1px solid #ffcc33; }
+        .table-row:hover { background: rgba(255, 204, 51, 0.1); }
+     
+        .admin-header {
+            background: #000;
+            border-bottom: 2px solid #ffcc33;
+            padding: 12px 24px;
+        }
+        .admin-header .title {
+            color: #ffcc33;
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 1px;
+        }
+        .delete-btn {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .delete-btn:hover { background: #cc0000; }
+
+        /* === OPTIMISATIONS MOBILE (sans modifier les attributs existants) === */
+        @media (max-width: 768px) {
+            body { overflow: auto !important; }
+            .admin-header { padding: 10px 16px; }
+            .admin-header .title { font-size: 17px; }
+            .p-8 { padding: 12px 8px; }
+            table { font-size: 11.5px; }
+            th, td { padding: 8px 6px !important; }
+            th:nth-child(4), th:nth-child(5), td:nth-child(4), td:nth-child(5) { display: none; }
+            td:nth-child(9) { max-width: 110px; font-size: 10.5px; }
+            .card { overflow: visible; border-radius: 20px; margin: 0 -4px; }
+            h2 { font-size: 1.35rem !important; }
+            button.bg-\[\#ffcc33\] { padding: 8px 14px; font-size: 13px; }
+            .table-row { border-bottom: 1px solid #444; }
+        }
+        
+        .table-scroll {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            scrollbar-color: #ffcc33 #2a1a25;
+        }
+        .table-scroll::-webkit-scrollbar {
+            height: 6px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb {
+            background: #ffcc33;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-white overflow-hidden">
+    <!-- PASSWORD GATE -->
+    <div id="password-gate" class="fixed inset-0 bg-black/95 z-50 flex items-center justify-center">
+        <div class="text-center p-10 max-w-md">
+            <h1 class="text-4xl font-black text-[#ffcc33] mb-8">📋 LISTE DES COMMANDES</h1>
+            <p class="mb-6 text-zinc-400">Accès administrateur LaCastilla33</p>
+            <input id="admin-password" type="password" placeholder="Mot de passe admin"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-6 py-4 text-lg mb-4 focus:outline-none focus:border-[#ffcc33]">
+            <button onclick="checkAdminPassword()"
+                    class="w-full bg-[#ffcc33] text-black font-bold py-4 rounded-2xl text-xl">ENTRER</button>
+            <p id="admin-error" class="text-red-500 mt-4 hidden">Mot de passe incorrect</p>
+        </div>
+    </div>
+    <!-- CONTENU -->
+    <div id="admin-content" class="hidden">
+        <div class="admin-header flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <img src="logo.png" alt="Logo" class="h-8">
+                <div class="title">LA CASTILLA 33 - COMMANDES</div>
+            </div>
+            <a href="index.html" class="text-zinc-400 hover:text-white flex items-center gap-1 text-sm">
+                + Retour shop
+            </a>
+            <!-- === BOUTON AJOUTÉ UNIQUEMENT ICI === -->
+            <a href="panel_admin.html" class="text-zinc-400 hover:text-[#ffcc33] flex items-center gap-1 text-sm ml-4">
+                ← Panel Admin
+            </a>
+        </div>
+        <div class="p-8">
+            <div class="flex justify-between mb-6 items-center">
+                <h2 class="text-2xl font-bold">Toutes les commandes <span id="total-orders" class="text-[#ffcc33]"></span></h2>
+                <button onclick="loadOrders()" class="bg-[#ffcc33] text-black px-6 py-2 rounded-2xl font-bold flex items-center gap-2 hover:scale-105 transition">
+                    <i class="fas fa-sync"></i> Rafraîchir
+                </button>
+            </div>
+            <div class="card rounded-3xl overflow-hidden">
+                <div class="table-scroll">
+                    <table class="w-full text-left">
+                        <thead class="bg-black/60">
+                            <tr>
+                                <th class="px-6 py-4 text-[#ffcc33]">ID</th>
+                                <th class="px-6 py-4">Client / Téléphone</th>
+                                <th class="px-6 py-4">Adresse</th>
+                                <th class="px-6 py-4">Latitude</th>
+                                <th class="px-6 py-4">Longitude</th>
+                                <th class="px-6 py-4 text-right">Montant</th>
+                                <th class="px-6 py-4">Date</th>
+                                <th class="px-6 py-4">Créneau</th>
+                                <th class="px-6 py-4">Produits</th>
+                                <th class="px-6 py-4 w-20">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-table" class="text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        const ADMIN_PASSWORD = "admin123";
+        function checkAdminPassword() {
+            const input = document.getElementById("admin-password").value;
+            if (input === ADMIN_PASSWORD) {
+                document.getElementById("password-gate").style.display = "none";
+                document.getElementById("admin-content").classList.remove("hidden");
+                loadOrders();
+                setInterval(loadOrders, 15000);
+            } else {
+                const error = document.getElementById("admin-error");
+                error.classList.remove("hidden");
+                setTimeout(() => error.classList.add("hidden"), 3000);
+            }
+        }
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"' && (i === 0 || line[i-1] !== '\\')) {
+                    inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+        async function loadOrders() {
+            try {
+                const res = await fetch('orders.csv?' + Date.now());
+                const csv = await res.text();
+                const lines = csv.trim().split('\n');
+                if (lines.length < 2) {
+                    document.getElementById("orders-table").innerHTML = `<tr><td colspan="10" class="px-6 py-8 text-center text-zinc-400">Aucune commande pour le moment</td></tr>`;
+                    document.getElementById("total-orders").textContent = `(0 commande)`;
+                    return;
+                }
+                const headers = lines[0].split(',').map(h => h.trim());
+                const tbody = document.getElementById("orders-table");
+                tbody.innerHTML = "";
+                for (let i = 1; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    const values = parseCSVLine(line);
+                    const row = {};
+                    headers.forEach((header, index) => {
+                        row[header] = values[index] ? values[index].replace(/^"|"$/g, '').trim() : '';
+                    });
+                    const tr = document.createElement("tr");
+                    tr.className = "table-row border-t border-zinc-700";
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 font-bold text-[#ffcc33]">#${i}</td>
+                        <td class="px-6 py-4">${row.phone}<br><span class="text-xs text-zinc-400">Client</span></td>
+                        <td class="px-6 py-4 text-sm">${row.address}</td>
+                        <td class="px-6 py-4 text-xs">${row.lat || 'N/A'}</td>
+                        <td class="px-6 py-4 text-xs">${row.lng || 'N/A'}</td>
+                        <td class="px-6 py-4 text-right font-bold text-[#ffcc33]">${row.amount}</td>
+                        <td class="px-6 py-4">${row.date}</td>
+                        <td class="px-6 py-4">${row.time}</td>
+                        <td class="px-6 py-4 text-xs max-w-xs">${row.items}</td>
+                        <td class="px-6 py-4">
+                            <button onclick="deleteOrder(${i});" class="delete-btn">🗑️</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                }
+                document.getElementById("total-orders").textContent = `(${lines.length - 1} commandes)`;
+            } catch(e) {
+                console.error("Erreur chargement commandes", e);
+                document.getElementById("orders-table").innerHTML = `<tr><td colspan="10" class="px-6 py-8 text-center text-red-400">Erreur lors du chargement du fichier orders.csv</td></tr>`;
+            }
+        }
+        async function deleteOrder(lineIndex) {
+            if (!confirm("Supprimer définitivement cette commande ?")) return;
+            await fetch('archive-order.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lineIndex: lineIndex })
+            });
+            loadOrders();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LaCastilla33 - Carte des Commandes</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin:0; font-family: Arial, sans-serif; background:#111; color:#fff; }
+        #map { height: 100vh; width: 100%; }
+        .info {
+            position: absolute; top: 10px; left: 10px; z-index: 1000;
+            background: rgba(0,0,0,0.9); padding: 12px; border-radius: 8px;
+            max-width: 380px; font-size: 13px; line-height: 1.5;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+        }
+        .debug { margin-top: 8px; font-size: 12px; color: #ffcc33; }
+        .archive-btn {
+            background:#ff4444; color:white; border:none; padding:8px;
+            border-radius:6px; font-weight:bold; cursor:pointer; margin-top:8px; width:100%;
+        }
+        .archive-btn:hover { background:#cc0000; }
+    </style>
+</head>
+<body>
+    <!-- PASSWORD GATE -->
+    <div id="password-gate" class="fixed inset-0 bg-black/95 z-50 flex items-center justify-center">
+        <div class="text-center p-10 max-w-md">
+            <h1 class="text-4xl font-black text-[#ffcc33] mb-8">📍 CARTE COMMANDES</h1>
+            <p class="mb-6 text-zinc-400">Accès administrateur LaCastilla33</p>
+            <input id="admin-password" type="password" placeholder="Mot de passe admin"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-6 py-4 text-lg mb-4 focus:outline-none focus:border-[#ffcc33]">
+            <button onclick="checkAdminPassword()" class="w-full bg-[#ffcc33] text-black font-bold py-4 rounded-2xl text-xl">ENTRER</button>
+            <p id="admin-error" class="text-red-500 mt-4 hidden">Mot de passe incorrect</p>
+        </div>
+    </div>
+    <!-- CONTENU DE LA CARTE -->
+    <div id="admin-content" class="hidden">
+        <div id="map"></div>
+        <div class="info">
+            <strong>📍 Carte des commandes en direct</strong><br>
+            Bordeaux et grande périphérie • Mise à jour automatique
+            <div id="debug" class="debug"></div>
+            <!-- === BOUTON AJOUTÉ UNIQUEMENT ICI === -->
+            <a href="panel_admin.html" 
+               style="margin-top:10px; width:100%; padding:10px; background:#ffcc33; color:#1a0f1f; border:none; border-radius:8px; font-weight:bold; cursor:pointer; text-decoration:none; display:block; text-align:center;">
+                ← Retour Panel Admin
+            </a>
+            <button onclick="clearAllOrders()" style="margin-top:10px; width:100%; padding:10px; background:#ff4444; color:white; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
+                🗑️ VIDER TOUTE LA CARTE
+            </button>
+        </div>
+    </div>
+    <script>
+        let map;
+        const redIcon = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+        });
+        const greenIcon = L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+        });
+        let allMarkers = [];
+        let deliveredOrders = JSON.parse(localStorage.getItem('deliveredOrders') || '[]');
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i+1] === '"') { current += '"'; i++; }
+                    else inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else current += char;
+            }
+            result.push(current.trim());
+            return result;
+        }
+        function getPopupHTML(row, lineIndex, isDelivered) {
+            const isMeetup = row.address && row.address.toUpperCase().includes("MEET UP");
+          
+            const typeBadge = isMeetup
+                ? `<span style="background:#ffcc33;color:#1a0f1f;padding:4px 12px;border-radius:9999px;font-size:13px;font-weight:900;">MEET-UP BÈGLES</span>`
+                : `<span style="background:#22c55e;color:white;padding:4px 12px;border-radius:9999px;font-size:13px;font-weight:900;">LIVRAISON</span>`;
+            const btnHTML = isDelivered
+                ? `<button class="archive-btn" style="background:#22c55e" disabled>✅ LIVRÉE</button>`
+                : `<button class="archive-btn" onclick="markAsDelivered(${lineIndex}, this)">✅ Marquer comme Livrée</button>`;
+            return `
+                <div style="min-width:280px;">
+                    <div style="margin-bottom:12px;">${typeBadge}</div>
+                    <b>${row.date || 'Date inconnue'}</b><br>
+                    📍 ${row.address}<br>
+                    📱 ${row.phone}<br>
+                    🕒 <strong style="color:#ffcc33;">${row.time || 'Non défini'}</strong><br>
+                    📅 ${row['delivery-date'] || 'Non définie'}<br>
+                    💰 <strong>${row.amount || '—'}</strong><br>
+                    📦 ${row.items || 'Aucun produit'}<br><br>
+                    ${btnHTML}
+                </div>
+            `;
+        }
+        function initMap() {
+            if (map) map.remove();
+            map = L.map('map').setView([44.8378, -0.5792], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+            fetch('orders.csv?' + Date.now())
+                .then(res => res.text())
+                .then(csv => {
+                    const debugEl = document.getElementById('debug');
+                    const lines = csv.trim().split('\n');
+                    if (lines.length < 2) {
+                        debugEl.innerHTML = '⚠️ Aucune commande trouvée';
+                        return;
+                    }
+                    const headers = lines[0].split(',').map(h => h.trim());
+                    let markerCount = 0;
+                    const bounds = [];
+                    allMarkers = [];
+                    let meetupOrders = [];
+                    let deliveryMarkers = [];
+                    for (let i = 1; i < lines.length; i++) {
+                        const line = lines[i].trim();
+                        if (!line) continue;
+                        const values = parseCSVLine(line);
+                        const row = {};
+                        headers.forEach((header, index) => {
+                            row[header] = values[index] ? values[index].replace(/^"|"$/g, '').trim() : '';
+                        });
+                        const isMeetup = row.address && row.address.toUpperCase().includes("MEET UP");
+                        if (isMeetup) {
+                            meetupOrders.push({row: row, lineIndex: i});
+                        } else {
+                            let lat = parseFloat(row.lat);
+                            let lng = parseFloat(row.lng);
+                            if (isNaN(lat) || lat === 0 || isNaN(lng) || lng === 0) {
+                                lat = 44.8086;
+                                lng = -0.5478;
+                            }
+                            const isDelivered = deliveredOrders.includes(i);
+                            const iconToUse = isDelivered ? greenIcon : redIcon;
+                            const popupHTML = getPopupHTML(row, i, isDelivered);
+                            const marker = L.marker([lat, lng], {icon: iconToUse})
+                                .addTo(map)
+                                .bindPopup(popupHTML);
+                            marker.lineIndex = i;
+                            marker.rowData = row;
+                            allMarkers.push(marker);
+                            bounds.push([lat, lng]);
+                            markerCount++;
+                        }
+                    }
+                    if (meetupOrders.length > 0) {
+                        meetupOrders.sort((a, b) => a.row.date.localeCompare(b.row.date));
+                        let meetupPopupContent = `<div style="min-width:300px;"><strong style="color:#ffcc33;">MEET-UP BÈGLES</strong><br><br>`;
+                        meetupOrders.forEach(item => {
+                            const row = item.row;
+                            const idx = item.lineIndex;
+                            const isDelivered = deliveredOrders.includes(idx);
+                            const btn = isDelivered
+                                ? `<button class="archive-btn" style="background:#22c55e" disabled>✅ LIVRÉE</button>`
+                                : `<button class="archive-btn" onclick="markAsDelivered(${idx}, this)">✅ Marquer comme Livrée</button>`;
+                            meetupPopupContent += `
+                                <div style="border-top:1px solid #555; padding:8px 0;">
+                                    <b>${row.date}</b><br>
+                                    📱 ${row.phone}<br>
+                                    🕒 <strong style="color:#ffcc33;">${row.time || 'Non défini'}</strong><br>
+                                    📦 ${row.items}<br>
+                                    💰 ${row.amount}<br>
+                                    ${btn}
+                                </div>`;
+                        });
+                        meetupPopupContent += `</div>`;
+                        const meetupLat = 44.8086 + 0.0008;
+                        const meetupLng = -0.5478;
+                        const meetupMarker = L.marker([meetupLat, meetupLng], {icon: redIcon})
+                            .addTo(map)
+                            .bindPopup(meetupPopupContent);
+                        meetupMarker.lineIndex = "meetup-group";
+                        allMarkers.push(meetupMarker);
+                        bounds.push([meetupLat, meetupLng]);
+                        markerCount += meetupOrders.length;
+                    }
+                    debugEl.innerHTML = `📊 ${lines.length-1} commandes • ✅ ${markerCount} marqueurs<br>🟢 ${deliveredOrders.length} livrées`;
+                    if (bounds.length > 0) map.fitBounds(bounds, { padding: [100, 100] });
+                    setTimeout(() => map.invalidateSize(), 300);
+                })
+                .catch(err => {
+                    document.getElementById('debug').innerHTML = `❌ Erreur lecture CSV : ${err.message}`;
+                    console.error(err);
+                });
+        }
+        window.markAsDelivered = function(lineIndex, button) {
+            if (lineIndex === "meetup-group") return;
+            if (!confirm("Marquer cette commande comme LIVRÉE et créditer les points de fidélité ?")) return;
+
+            fetch('orders.csv?' + Date.now())
+                .then(res => res.text())
+                .then(csv => {
+                    const lines = csv.trim().split('\n');
+                    if (lines.length <= lineIndex) return;
+
+                    const values = parseCSVLine(lines[lineIndex]);
+                    const headers = lines[0].split(',').map(h => h.trim());
+                    const row = {};
+                    headers.forEach((header, index) => {
+                        row[header] = values[index] ? values[index].replace(/^"|"$/g, '').trim() : '';
+                    });
+
+                    const phone = row.phone;
+                    let amountStr = row.amount || '0';
+                    const amount = parseFloat(amountStr.replace(',', '.').replace(/[^0-9.]/g, '')) || 0;
+
+                    fetch('credit-loyalty.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: phone, amount: amount })
+                    }).catch(err => console.error("Erreur crédit fidélité", err));
+
+                    if (!deliveredOrders.includes(lineIndex)) {
+                        deliveredOrders.push(lineIndex);
+                        localStorage.setItem('deliveredOrders', JSON.stringify(deliveredOrders));
+                    }
+
+                    if (button) {
+                        button.innerHTML = "✅ LIVRÉE";
+                        button.disabled = true;
+                        button.style.background = "#22c55e";
+                    }
+
+                    const marker = allMarkers.find(m => m.lineIndex === lineIndex);
+                    if (marker) {
+                        marker.setIcon(greenIcon);
+                        if (marker.rowData) {
+                            marker.getPopup().setContent(getPopupHTML(marker.rowData, lineIndex, true));
+                        }
+                    }
+                })
+                .catch(err => {
+                    console.error("Erreur lors du marquage livré", err);
+                    alert("Erreur lors du traitement. Veuillez réessayer.");
+                });
+        };
+        const ADMIN_PASSWORD = "admin123";
+        function checkAdminPassword() {
+            if (document.getElementById("admin-password").value === ADMIN_PASSWORD) {
+                document.getElementById("password-gate").style.display = "none";
+                document.getElementById("admin-content").classList.remove("hidden");
+                initMap();
+            } else {
+                const error = document.getElementById("admin-error");
+                error.classList.remove("hidden");
+                setTimeout(() => error.classList.add("hidden"), 3000);
+            }
+        }
+        function clearAllOrders() {
+            if (confirm("Vider TOUTE la carte ? Cette action est irréversible.")) {
+                localStorage.removeItem('deliveredOrders');
+                deliveredOrders = [];
+                if (map) {
+                    map.eachLayer(layer => {
+                        if (layer instanceof L.Marker) map.removeLayer(layer);
+                    });
+                }
+                initMap();
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Profits • LaCastilla33</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        body { background: linear-gradient(-45deg, #4a1f2f, #2a0f1f, #1a0f1f, #3a1525); animation: gradientBG 15s ease infinite; }
+        @keyframes gradientBG { 0% {background-position:0% 50%} 50% {background-position:100% 50%} 100% {background-position:0% 50%} }
+        .stat-card { background: rgba(45, 25, 35, 0.95); border: 2px solid #ffcc33; }
+        .admin-header {
+            background: #000;
+            border-bottom: 2px solid #ffcc33;
+            padding: 12px 24px;
+        }
+        .admin-header .title {
+            color: #ffcc33;
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 1px;
+        }
+        .delete-btn {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .delete-btn:hover { background: #cc0000; }
+    </style>
+</head>
+<body class="text-white overflow-hidden">
+    <!-- PASSWORD GATE -->
+    <div id="password-gate" class="fixed inset-0 bg-black/95 z-50 flex items-center justify-center">
+        <div class="text-center p-10 max-w-md">
+            <h1 class="text-4xl font-black text-[#ffcc33] mb-8">💰 PROFITS</h1>
+            <p class="mb-6 text-zinc-400">Accès administrateur LaCastilla33</p>
+            <input id="admin-password" type="password" placeholder="Mot de passe admin"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-6 py-4 text-lg mb-4 focus:outline-none focus:border-[#ffcc33]">
+            <button onclick="checkAdminPassword()"
+                    class="w-full bg-[#ffcc33] text-black font-bold py-4 rounded-2xl text-xl">ENTRER</button>
+            <p id="admin-error" class="text-red-500 mt-4 hidden">Mot de passe incorrect</p>
+        </div>
+    </div>
+
+    <!-- CONTENU -->
+    <div id="admin-content" class="hidden">
+        <div class="admin-header flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <img src="logo.png" alt="Logo" class="h-8">
+                <div class="title">LA CASTILLA 33 - PROFITS</div>
+            </div>
+            <a href="index.html" class="text-zinc-400 hover:text-white flex items-center gap-1 text-sm">
+                + Retour shop
+            </a>
+        </div>
+        <div class="p-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                <div class="stat-card rounded-3xl p-6 text-center">
+                    <div class="text-zinc-400 text-sm">CA TOTAL</div>
+                    <div id="total-ca" class="text-5xl font-black text-[#ffcc33] mt-2">0€</div>
+                </div>
+                <div class="stat-card rounded-3xl p-6 text-center">
+                    <div class="text-zinc-400 text-sm">NOMBRE DE COMMANDES</div>
+                    <div id="total-orders" class="text-5xl font-black text-[#ffcc33] mt-2">0</div>
+                </div>
+                <div class="stat-card rounded-3xl p-6 text-center">
+                    <div class="text-zinc-400 text-sm">PANIER MOYEN</div>
+                    <div id="average-order" class="text-5xl font-black text-[#ffcc33] mt-2">0€</div>
+                </div>
+            </div>
+            <h2 class="text-2xl font-bold mb-4">Dernières commandes (détail)</h2>
+            <div id="profits-list" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <script>
+        const ADMIN_PASSWORD = "admin123";
+
+        function checkAdminPassword() {
+            const input = document.getElementById("admin-password").value;
+            if (input === ADMIN_PASSWORD) {
+                document.getElementById("password-gate").style.display = "none";
+                document.getElementById("admin-content").classList.remove("hidden");
+                loadProfits();
+                setInterval(loadProfits, 15000);
+            } else {
+                const error = document.getElementById("admin-error");
+                error.classList.remove("hidden");
+                setTimeout(() => error.classList.add("hidden"), 3000);
+            }
+        }
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"' && (i === 0 || line[i-1] !== '\\')) inQuotes = !inQuotes;
+                else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else current += char;
+            }
+            result.push(current.trim());
+            return result;
+        }
+
+        async function loadProfits() {
+            try {
+                const res = await fetch('orders.csv?' + Date.now());
+                const csv = await res.text();
+                const lines = csv.trim().split('\n');
+                
+                if (lines.length < 2) {
+                    document.getElementById("profits-list").innerHTML = `<p class="text-zinc-400 text-center py-12">Aucune commande pour le moment</p>`;
+                    return;
+                }
+
+                const headers = lines[0].split(',').map(h => h.trim());
+                let totalCA = 0;
+                let orderCount = 0;
+                const container = document.getElementById("profits-list");
+                container.innerHTML = "";
+
+                for (let i = 1; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    orderCount++;
+
+                    const values = parseCSVLine(line);
+                    const row = {};
+                    headers.forEach((header, index) => row[header] = values[index] ? values[index].replace(/^"|"$/g, '').trim() : '');
+
+                    const amount = parseFloat(row.amount) || 0;
+                    totalCA += amount;
+
+                    const div = document.createElement("div");
+                    div.className = "card rounded-3xl p-5 flex justify-between items-center";
+                    div.innerHTML = `
+                        <div class="flex-1">
+                            <span class="font-bold text-[#ffcc33]">#${row.date || '—'}</span> – ${row.time || '—'}
+                            <div class="text-sm text-zinc-400">${row.phone || '—'} • ${row.address || '—'}</div>
+                        </div>
+                        <div class="text-right flex items-center gap-6">
+                            <div>
+                                <div class="text-2xl font-bold">${row.amount}€</div>
+                                <div class="text-xs text-zinc-400">${(row.items || '').substring(0, 45)}...</div>
+                            </div>
+                            <button onclick="deleteProfitLine(${i});" class="delete-btn">🗑️</button>
+                        </div>
+                    `;
+                    container.appendChild(div);
+                }
+
+                const avg = orderCount > 0 ? (totalCA / orderCount).toFixed(0) : 0;
+                document.getElementById("total-ca").textContent = totalCA.toFixed(0) + "€";
+                document.getElementById("total-orders").textContent = orderCount;
+                document.getElementById("average-order").textContent = avg + "€";
+
+            } catch(e) {
+                console.error("Erreur profits", e);
+            }
+        }
+
+        async function deleteProfitLine(lineIndex) {
+            if (!confirm("Supprimer définitivement cette commande ?")) return;
+            await fetch('archive-order.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lineIndex: lineIndex })
+            });
+            loadProfits();
+        }
+    </script>
+</body>
+</html>
